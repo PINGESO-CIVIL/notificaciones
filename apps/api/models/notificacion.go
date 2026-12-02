@@ -1,6 +1,15 @@
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// Errores de dominio independientes del protocolo HTTP.
+var (
+	ErrDatosInvalidos = errors.New("Los campos destinatario, asunto y cuerpo son obligatorios")
+	ErrCorreoInvalido = errors.New("El formato del correo electrónico no es válido")
+)
 
 // NotificacionRequest representa el payload de entrada para despachar un correo.
 type NotificacionRequest struct {
@@ -9,7 +18,7 @@ type NotificacionRequest struct {
 	Cuerpo       string `json:"cuerpo"`
 }
 
-// Notificacion representa el registro persistido de una notificación enviada o simulada.
+// Notificacion representa el registro de una notificación enviada o simulada.
 type Notificacion struct {
 	ID            string    `json:"id"`
 	Destinatario  string    `json:"destinatario"`

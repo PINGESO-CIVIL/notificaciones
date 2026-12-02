@@ -9,33 +9,38 @@ import (
 
 	"notificaciones/config"
 	"notificaciones/controllers"
+	"notificaciones/internal/service"
+	"notificaciones/internal/store"
 )
 
+// setupRouter configura las rutas del servidor HTTP y devuelve un *http.ServeMux.
 func setupRouter() *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/notificaciones", controllers.GetNotificaciones)
-	mux.HandleFunc("POST /api/notificaciones", controllers.CreateNotificacion)
-	mux.HandleFunc("OPTIONS /api/notificaciones", controllers.OptionsNotificaciones)
-	mux.HandleFunc("GET /api/v1/notificaciones", controllers.GetNotificaciones)
-	mux.HandleFunc("POST /api/v1/notificaciones", controllers.CreateNotificacion)
-	mux.HandleFunc("OPTIONS /api/v1/notificaciones", controllers.OptionsNotificaciones)
+	repo := store.NuevoMemoriaStore()
+	servicio := service.NuevoNotificacionService(repo)
+	ctrl := controllers.NuevoNotificacionController(servicio)
 
-	// Healthchecks según estándar
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/notificaciones", ctrl.GetNotificaciones)
+	mux.HandleFunc("POST /api/notificaciones", ctrl.CreateNotificacion)
+	mux.HandleFunc("OPTIONS /api/notificaciones", ctrl.OptionsNotificaciones)
+	mux.HandleFunc("GET /api/v1/notificaciones", ctrl.GetNotificaciones)
+	mux.HandleFunc("POST /api/v1/notificaciones", ctrl.CreateNotificacion)
+	mux.HandleFunc("OPTIONS /api/v1/notificaciones", ctrl.OptionsNotificaciones)
+
+	// Healthchecks según estándar de la asignatura
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if config.DB == nil {
-			http.Error(w, "Base de datos no inicializada", http.StatusServiceUnavailable)
+			http.Error(w, "base de datos no inicializada", http.StatusServiceUnavailable)
 			return
 		}
-
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if err := config.DB.PingContext(ctx); err != nil {
-			http.Error(w, "Base de datos no disponible", http.StatusServiceUnavailable)
+			http.Error(w, "base de datos no disponible", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -45,14 +50,10 @@ func setupRouter() *http.ServeMux {
 }
 
 func main() {
-	// Conectar a PostgreSQL
 	config.ConnectDB()
-
-	// Definir rutas
 	mux := setupRouter()
 
-	// Levantar servidor
-	fmt.Println("Servidor corriendo en el puerto 8080 (PostgreSQL)")
+	fmt.Println("Gateway de Notificaciones corriendo en el puerto 8080")
 	if err := http.ListenAndServe(":8080", mux); err != nil {
 		log.Fatalf("Error al iniciar el servidor: %v", err)
 	}
