@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// TestSerializacionNotificacion verifica que la serialización y deserialización de la estructura Notificacion funcione correctamente
 func TestSerializacionNotificacion(t *testing.T) {
 	ahora := time.Now().UTC().Truncate(time.Second)
 	notif := Notificacion{

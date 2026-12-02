@@ -6,21 +6,35 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"notificaciones/config"
+	"notificaciones/internal/service"
+	"notificaciones/internal/store"
 )
 
+const rutaNotificacionesV1 = "/api/v1/notificaciones"
+
+// nuevoControladorPrueba crea un NotificacionController con un MemoriaStore para pruebas
+func nuevoControladorPrueba() *NotificacionController {
+	repo := store.NuevoMemoriaStore()
+	servicio := service.NuevoNotificacionService(repo)
+	return NuevoNotificacionController(servicio)
+}
+
+// TestOptionsNotificaciones verifica que la respuesta OPTIONS sea correcta
 func TestOptionsNotificaciones(t *testing.T) {
-	req := httptest.NewRequest(http.MethodOptions, "/api/v1/notificaciones", nil)
+	ctrl := nuevoControladorPrueba()
+	req := httptest.NewRequest(http.MethodOptions, rutaNotificacionesV1, nil)
 	rec := httptest.NewRecorder()
 
-	OptionsNotificaciones(rec, req)
+	ctrl.OptionsNotificaciones(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("Se esperaba 200 OK, se obtuvo %d", rec.Code)
+		t.Fatalf("esperaba 200 OK, obtuve %d", rec.Code)
 	}
 }
 
+// TestCreateNotificacionValidaciones verifica que la creación de notificaciones maneje correctamente los errores de validación
 func TestCreateNotificacionValidaciones(t *testing.T) {
+	ctrl := nuevoControladorPrueba()
 	casos := []struct {
 		nombre string
 		body   string
@@ -30,39 +44,52 @@ func TestCreateNotificacionValidaciones(t *testing.T) {
 		{"Correo inválido", `{"destinatario":"no-es-correo","asunto":"Hola","cuerpo":"Mensaje"}`},
 	}
 
+	// Ejecutar cada caso de prueba
 	for _, tc := range casos {
 		t.Run(tc.nombre, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/notificaciones", bytes.NewBufferString(tc.body))
+			req := httptest.NewRequest(http.MethodPost, rutaNotificacionesV1, bytes.NewBufferString(tc.body))
 			rec := httptest.NewRecorder()
 
-			CreateNotificacion(rec, req)
+			ctrl.CreateNotificacion(rec, req)
 
 			if rec.Code != http.StatusBadRequest {
-				t.Errorf("Caso %s: se esperaba 400 Bad Request, se obtuvo %d", tc.nombre, rec.Code)
+				t.Errorf("caso %s: esperaba 400 Bad Request, obtuve %d", tc.nombre, rec.Code)
 			}
 		})
 	}
 }
 
-func TestFlujoNotificaciones(t *testing.T) {
-	config.ConnectDB()
-
+// TestFlujoCompletoEIdempotenciaHTTP verifica que el flujo completo de creación y recuperación de notificaciones funcione correctamente y que la idempotencia se mantenga
+func TestFlujoCompletoEIdempotenciaHTTP(t *testing.T) {
+	ctrl := nuevoControladorPrueba()
 	payload := `{"destinatario":"cliente@usach.cl","asunto":"Aviso de prueba","cuerpo":"Contenido de prueba"}`
-	reqPost := httptest.NewRequest(http.MethodPost, "/api/v1/notificaciones", bytes.NewBufferString(payload))
-	recPost := httptest.NewRecorder()
 
-	CreateNotificacion(recPost, reqPost)
+	// Primer POST -> 201 Created
+	req1 := httptest.NewRequest(http.MethodPost, rutaNotificacionesV1, bytes.NewBufferString(payload))
+	req1.Header.Set("Idempotency-Key", "http-idem-001")
+	rec1 := httptest.NewRecorder()
+	ctrl.CreateNotificacion(rec1, req1)
 
-	if recPost.Code != http.StatusCreated {
-		t.Fatalf("Se esperaba 201 Created, se obtuvo %d (%s)", recPost.Code, recPost.Body.String())
+	if rec1.Code != http.StatusCreated {
+		t.Fatalf("esperaba 201 Created, obtuve %d", rec1.Code)
 	}
 
-	reqGet := httptest.NewRequest(http.MethodGet, "/api/v1/notificaciones", nil)
+	// Segundo POST con misma clave -> 200 OK
+	req2 := httptest.NewRequest(http.MethodPost, rutaNotificacionesV1, bytes.NewBufferString(payload))
+	req2.Header.Set("Idempotency-Key", "http-idem-001")
+	rec2 := httptest.NewRecorder()
+	ctrl.CreateNotificacion(rec2, req2)
+
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("esperaba 200 OK en reintento idempotente, obtuve %d", rec2.Code)
+	}
+
+	// GET historial -> 200 OK
+	reqGet := httptest.NewRequest(http.MethodGet, rutaNotificacionesV1, nil)
 	recGet := httptest.NewRecorder()
+	ctrl.GetNotificaciones(recGet, reqGet)
 
-	GetNotificaciones(recGet, reqGet)
-
-	if recGet.Code != http.StatusOK && recGet.Code != http.StatusServiceUnavailable {
-		t.Fatalf("Se esperaba 200 o 503 en GET, se obtuvo %d", recGet.Code)
+	if recGet.Code != http.StatusOK {
+		t.Fatalf("esperaba 200 OK en GET, obtuve %d", recGet.Code)
 	}
 }
