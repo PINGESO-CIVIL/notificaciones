@@ -7,15 +7,16 @@ import (
 	"testing"
 )
 
+// TestHealthz verifica que la ruta /healthz devuelva 200 OK y el cuerpo "ok"
 func TestHealthz(t *testing.T) {
-	mux := setupRouter()
+	handler := setupRouter()
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
 
-	mux.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("Se esperaba status 200 para /healthz, se obtuvo %d", rec.Code)
+		t.Fatalf("esperaba status 200 para /healthz, obtuve %d", rec.Code)
 	}
 
 	body, err := io.ReadAll(rec.Body)
@@ -24,33 +25,45 @@ func TestHealthz(t *testing.T) {
 	}
 
 	if string(body) != "ok" {
-		t.Errorf("Se esperaba 'ok', se obtuvo '%s'", string(body))
+		t.Errorf("esperaba 'ok', obtuve '%s'", string(body))
+	}
+
+	if rec.Header().Get("X-Request-Id") == "" {
+		t.Error("se esperaba cabecera X-Request-Id en /healthz")
 	}
 }
 
+// TestReadyz verifica que la ruta /readyz devuelva 200 OK si la base de datos está disponible, o 503 si no lo está
 func TestReadyz(t *testing.T) {
-	mux := setupRouter()
+	handler := setupRouter()
 	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	rec := httptest.NewRecorder()
 
-	mux.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
-	// Sin DB conectada da 503, con DB da 200
 	if rec.Code != http.StatusOK && rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("Se esperaba status 200 o 503 para /readyz, se obtuvo %d", rec.Code)
+		t.Fatalf("esperaba status 200 o 503 para /readyz, obtuve %d", rec.Code)
 	}
 }
 
-func TestRouterRoutes(t *testing.T) {
-	mux := setupRouter()
+// TestRouterRoutesYDocs verifica que las rutas principales y la documentación Swagger estén disponibles
+func TestRouterRoutesYDocs(t *testing.T) {
+	t.Setenv("API_ENV", "dev")
+	handler := setupRouter()
 
-	// Probar OPTIONS en /api/notificaciones y /api/v1/notificaciones
 	for _, path := range []string{"/api/notificaciones", "/api/v1/notificaciones"} {
 		req := httptest.NewRequest(http.MethodOptions, path, nil)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Errorf("Se esperaba status 200 para OPTIONS %s, se obtuvo %d", path, rec.Code)
+			t.Errorf("esperaba status 200 para OPTIONS %s, obtuve %d", path, rec.Code)
 		}
+	}
+
+	reqDocs := httptest.NewRequest(http.MethodGet, "/api/docs", nil)
+	recDocs := httptest.NewRecorder()
+	handler.ServeHTTP(recDocs, reqDocs)
+	if recDocs.Code != http.StatusOK {
+		t.Errorf("esperaba status 200 para GET /api/docs, obtuve %d", recDocs.Code)
 	}
 }

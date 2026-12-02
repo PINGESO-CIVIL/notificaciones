@@ -10,24 +10,24 @@ import (
 	"notificaciones/models"
 )
 
-// Constantes para los encabezados y tipos MIME utilizados en las respuestas HTTP.
+// Constantes para los encabezados y tipos MIME utilizados en las respuestas HTTP
 const (
 	headerContentType = "Content-Type"
 	mimeJSON          = "application/json"
 	mimeProblemJSON   = "application/problem+json"
 )
 
-// NotificacionController expone los handlers HTTP para notificaciones.
+// NotificacionController expone los handlers HTTP para notificaciones
 type NotificacionController struct {
 	servicio service.NotificacionService
 }
 
-// NuevoNotificacionController construye el controlador inyectando el servicio de negocio.
+// NuevoNotificacionController construye el controlador inyectando el servicio de negocio
 func NuevoNotificacionController(servicio service.NotificacionService) *NotificacionController {
 	return &NotificacionController{servicio: servicio}
 }
 
-// configurarCORS establece los encabezados CORS en la respuesta HTTP.
+// configurarCORS establece los encabezados CORS en la respuesta HTTP
 func configurarCORS(w http.ResponseWriter) {
 	origenPermitido := os.Getenv("FRONTEND_URL")
 	if origenPermitido == "" {
@@ -39,7 +39,7 @@ func configurarCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key, X-Request-Id")
 }
 
-// responderProblema construye y envía una respuesta de error conforme a RFC 9457.
+// responderProblema construye y envía una respuesta de error conforme a RFC 9457
 func responderProblema(w http.ResponseWriter, r *http.Request, estado int, titulo, detalle string) {
 	w.Header().Set(headerContentType, mimeProblemJSON)
 	w.WriteHeader(estado)
@@ -54,13 +54,13 @@ func responderProblema(w http.ResponseWriter, r *http.Request, estado int, titul
 	_ = json.NewEncoder(w).Encode(problema)
 }
 
-// OptionsNotificaciones responde a solicitudes preflight CORS.
+// OptionsNotificaciones responde a solicitudes preflight CORS
 func (c *NotificacionController) OptionsNotificaciones(w http.ResponseWriter, _ *http.Request) {
 	configurarCORS(w)
 	w.WriteHeader(http.StatusOK)
 }
 
-// GetNotificaciones retorna el historial de notificaciones simuladas.
+// GetNotificaciones retorna el historial de notificaciones simuladas
 func (c *NotificacionController) GetNotificaciones(w http.ResponseWriter, r *http.Request) {
 	configurarCORS(w)
 
@@ -75,7 +75,7 @@ func (c *NotificacionController) GetNotificaciones(w http.ResponseWriter, r *htt
 	_ = json.NewEncoder(w).Encode(lista)
 }
 
-// CreateNotificacion delega el envío al servicio y traduce errores de dominio a RFC 9457.
+// CreateNotificacion delega el envío al servicio y traduce errores de dominio a RFC 9457
 func (c *NotificacionController) CreateNotificacion(w http.ResponseWriter, r *http.Request) {
 	configurarCORS(w)
 
@@ -104,7 +104,7 @@ func (c *NotificacionController) CreateNotificacion(w http.ResponseWriter, r *ht
 		codigoHTTP = http.StatusOK
 	}
 
-	// Responder con la notificación creada o repetida en formato JSON.
+	// Responder con la notificación creada o repetida en formato JSON
 	w.Header().Set(headerContentType, mimeJSON)
 	w.WriteHeader(codigoHTTP)
 	_ = json.NewEncoder(w).Encode(notif)

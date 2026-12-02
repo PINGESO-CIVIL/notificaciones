@@ -9,7 +9,7 @@ import (
 	"notificaciones/models"
 )
 
-// TestNotificacionServiceEnvioYValidaciones verifica que el NotificacionService maneje correctamente los envíos y las validaciones.
+// TestNotificacionServiceEnvioYValidaciones verifica que el NotificacionService maneje correctamente los envíos y las validaciones
 func TestNotificacionServiceEnvioYValidaciones(t *testing.T) {
 	ctx := context.Background()
 	servicio := NuevoNotificacionService(store.NuevoMemoriaStore())

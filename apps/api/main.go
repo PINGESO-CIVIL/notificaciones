@@ -9,12 +9,16 @@ import (
 
 	"notificaciones/config"
 	"notificaciones/controllers"
+	"notificaciones/docs"
 	"notificaciones/internal/service"
 	"notificaciones/internal/store"
+	"notificaciones/middleware"
 )
 
-// setupRouter configura las rutas del servidor HTTP y devuelve un *http.ServeMux.
-func setupRouter() *http.ServeMux {
+var version = "dev"
+
+// setupRouter configura las rutas del servidor HTTP y devuelve un http.Handler
+func setupRouter() http.Handler {
 	repo := store.NuevoMemoriaStore()
 	servicio := service.NuevoNotificacionService(repo)
 	ctrl := controllers.NuevoNotificacionController(servicio)
@@ -27,8 +31,11 @@ func setupRouter() *http.ServeMux {
 	mux.HandleFunc("POST /api/v1/notificaciones", ctrl.CreateNotificacion)
 	mux.HandleFunc("OPTIONS /api/v1/notificaciones", ctrl.OptionsNotificaciones)
 
-	// Healthchecks según estándar de la asignatura
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	// Documentación interactiva Swagger en /api/docs (deshabilitada en prod)
+	docs.RegistrarRutas(mux)
+
+	// Healthchecks según estándar
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -46,15 +53,16 @@ func setupRouter() *http.ServeMux {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready"))
 	})
-	return mux
+
+	return middleware.Observabilidad("notificaciones", version, mux)
 }
 
 func main() {
 	config.ConnectDB()
-	mux := setupRouter()
+	handler := setupRouter()
 
 	fmt.Println("Gateway de Notificaciones corriendo en el puerto 8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
+	if err := http.ListenAndServe(":8080", handler); err != nil {
 		log.Fatalf("Error al iniciar el servidor: %v", err)
 	}
 }

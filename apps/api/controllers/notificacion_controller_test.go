@@ -12,14 +12,14 @@ import (
 
 const rutaNotificacionesV1 = "/api/v1/notificaciones"
 
-// nuevoControladorPrueba crea un NotificacionController con un MemoriaStore para pruebas.
+// nuevoControladorPrueba crea un NotificacionController con un MemoriaStore para pruebas
 func nuevoControladorPrueba() *NotificacionController {
 	repo := store.NuevoMemoriaStore()
 	servicio := service.NuevoNotificacionService(repo)
 	return NuevoNotificacionController(servicio)
 }
 
-// TestOptionsNotificaciones verifica que la respuesta OPTIONS sea correcta.
+// TestOptionsNotificaciones verifica que la respuesta OPTIONS sea correcta
 func TestOptionsNotificaciones(t *testing.T) {
 	ctrl := nuevoControladorPrueba()
 	req := httptest.NewRequest(http.MethodOptions, rutaNotificacionesV1, nil)
@@ -32,7 +32,7 @@ func TestOptionsNotificaciones(t *testing.T) {
 	}
 }
 
-// TestCreateNotificacionValidaciones verifica que la creación de notificaciones maneje correctamente los errores de validación.
+// TestCreateNotificacionValidaciones verifica que la creación de notificaciones maneje correctamente los errores de validación
 func TestCreateNotificacionValidaciones(t *testing.T) {
 	ctrl := nuevoControladorPrueba()
 	casos := []struct {
@@ -59,7 +59,7 @@ func TestCreateNotificacionValidaciones(t *testing.T) {
 	}
 }
 
-// TestFlujoCompletoEIdempotenciaHTTP verifica que el flujo completo de creación y recuperación de notificaciones funcione correctamente y que la idempotencia se mantenga.
+// TestFlujoCompletoEIdempotenciaHTTP verifica que el flujo completo de creación y recuperación de notificaciones funcione correctamente y que la idempotencia se mantenga
 func TestFlujoCompletoEIdempotenciaHTTP(t *testing.T) {
 	ctrl := nuevoControladorPrueba()
 	payload := `{"destinatario":"cliente@usach.cl","asunto":"Aviso de prueba","cuerpo":"Contenido de prueba"}`

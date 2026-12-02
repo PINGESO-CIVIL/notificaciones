@@ -8,7 +8,7 @@ import (
 	"notificaciones/models"
 )
 
-// TestMemoriaStoreOperacionesYIdempotencia verifica que el MemoriaStore funcione correctamente y que la idempotencia se mantenga.
+// TestMemoriaStoreOperacionesYIdempotencia verifica que el MemoriaStore funcione correctamente y que la idempotencia se mantenga
 func TestMemoriaStoreOperacionesYIdempotencia(t *testing.T) {
 	ctx := context.Background()
 	repo := NuevoMemoriaStore()

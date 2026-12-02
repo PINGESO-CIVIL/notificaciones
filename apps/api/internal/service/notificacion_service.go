@@ -12,23 +12,23 @@ import (
 	"notificaciones/models"
 )
 
-// NotificacionService define las operaciones de negocio del Gateway de Notificaciones.
+// NotificacionService define las operaciones de negocio del Gateway de Notificaciones
 type NotificacionService interface {
 	EnviarNotificacion(ctx context.Context, req models.NotificacionRequest, claveIdempotencia string) (models.Notificacion, bool, error)
 	ListarNotificaciones(ctx context.Context) ([]models.Notificacion, error)
 }
 
-// NotificacionServiceImpl implementa las reglas de negocio sobre NotificacionStore.
+// NotificacionServiceImpl implementa las reglas de negocio sobre NotificacionStore
 type NotificacionServiceImpl struct {
 	repo store.NotificacionStore
 }
 
-// NuevoNotificacionService crea una instancia del servicio de notificaciones.
+// NuevoNotificacionService crea una instancia del servicio de notificaciones
 func NuevoNotificacionService(repo store.NotificacionStore) *NotificacionServiceImpl {
 	return &NotificacionServiceImpl{repo: repo}
 }
 
-// EnviarNotificacion valida el payload, verifica idempotencia y registra el envío simulado.
+// EnviarNotificacion valida el payload, verifica idempotencia y registra el envío simulado
 func (s *NotificacionServiceImpl) EnviarNotificacion(
 	ctx context.Context,
 	req models.NotificacionRequest,
@@ -82,12 +82,12 @@ func (s *NotificacionServiceImpl) EnviarNotificacion(
 	return guardada, false, nil
 }
 
-// ListarNotificaciones obtiene el historial desde el repositorio.
+// ListarNotificaciones obtiene el historial desde el repositorio
 func (s *NotificacionServiceImpl) ListarNotificaciones(ctx context.Context) ([]models.Notificacion, error) {
 	return s.repo.Listar(ctx)
 }
 
-// generarUUIDv4 genera un UUID versión 4 aleatorio.
+// generarUUIDv4 genera un UUID versión 4 aleatorio
 func generarUUIDv4() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
