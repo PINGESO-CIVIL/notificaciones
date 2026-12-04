@@ -45,7 +45,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/notificaciones_db?sslmode=disable
         run: |
           cd apps/api
-          go test -v -coverprofile=../../coverage.out ./...
+          go test -p 1 -v -coverprofile=../../coverage.out ./...
           cd ../..
           sed -i 's|notificaciones/|apps/api/|g' coverage.out
       - name: Sanitizar variables SonarQube

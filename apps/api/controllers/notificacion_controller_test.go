@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,23 +13,31 @@ import (
 
 const rutaNotificacionesV1 = "/api/v1/notificaciones"
 
-// nuevoControladorPrueba crea un NotificacionController con un MemoriaStore para pruebas
+type stubMailer struct{}
+
+func (s *stubMailer) EnviarCorreo(_ context.Context, _, _, _ string) error { return nil }
+
+// nuevoControladorPrueba crea un controlador de notificaciones para pruebas con un repositorio en memoria y un mailer simulado
 func nuevoControladorPrueba() *NotificacionController {
 	repo := store.NuevoMemoriaStore()
-	servicio := service.NuevoNotificacionService(repo)
+	servicio := service.NuevoNotificacionService(repo, &stubMailer{})
 	return NuevoNotificacionController(servicio)
 }
 
 // TestOptionsNotificaciones verifica que la respuesta OPTIONS sea correcta
 func TestOptionsNotificaciones(t *testing.T) {
 	ctrl := nuevoControladorPrueba()
-	req := httptest.NewRequest(http.MethodOptions, rutaNotificacionesV1, nil)
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/notificaciones", nil)
 	rec := httptest.NewRecorder()
 
 	ctrl.OptionsNotificaciones(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("esperaba 200 OK, obtuve %d", rec.Code)
+		t.Fatalf("esperaba 200 OK en OPTIONS, obtuve %d", rec.Code)
+	}
+
+	if rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Errorf("esperaba Access-Control-Allow-Credentials=true, obtuve %q", rec.Header().Get("Access-Control-Allow-Credentials"))
 	}
 }
 
