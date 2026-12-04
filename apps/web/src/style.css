@@ -14,6 +14,8 @@
   --aviso-fondo: #fef9c3;
   --error: #b91c1c;
   --error-fondo: #fee2e2;
+  --info: #1d4ed8;
+  --info-fondo: #dbeafe;
   --sombra: rgba(0, 0, 0, 0.06) 0 4px 12px;
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -42,6 +44,8 @@
     --aviso-fondo: rgba(250, 204, 21, 0.12);
     --error: #f87171;
     --error-fondo: rgba(248, 113, 113, 0.12);
+    --info: #93c5fd;
+    --info-fondo: rgba(147, 197, 253, 0.12);
     --sombra: rgba(0, 0, 0, 0.4) 0 4px 12px;
   }
 }
@@ -83,7 +87,8 @@ p {
 
 .contenido {
   display: grid;
-  grid-template-columns: minmax(280px, 380px) 1fr;
+  /* minmax(0, 1fr) evita que el ancho mínimo de la tabla desborde la columna */
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -155,4 +160,14 @@ button:disabled {
 .alerta-error {
   background: var(--error-fondo);
   color: var(--error);
+}
+
+.alerta-aviso {
+  background: var(--aviso-fondo);
+  color: var(--aviso);
+}
+
+.alerta-info {
+  background: var(--info-fondo);
+  color: var(--info);
 }

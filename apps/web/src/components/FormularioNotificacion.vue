@@ -1,6 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue'
-import { enviarNotificacion } from '../services/notificacionesApi.js'
+import { reactive, ref, watch } from 'vue'
+import { enviarNotificacion, generarClaveIdempotencia } from '../services/notificacionesApi.js'
+import { presentarEstado } from '../utils/presentacion.js'
+import AlertaError from './AlertaError.vue'
 
 const emit = defineEmits(['enviada'])
 
@@ -10,8 +12,24 @@ const PATRON_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const formulario = reactive({ destinatario: '', asunto: '', cuerpo: '' })
 const erroresCampos = reactive({ destinatario: '', asunto: '', cuerpo: '' })
 const enviando = ref(false)
-const mensajeExito = ref('')
+const resultado = ref(null)
 const errorServidor = ref(null)
+
+// Clave de idempotencia del envío en curso. Se conserva entre reintentos del mismo
+// contenido y se renueva tras un envío exitoso o cuando el usuario cambia el formulario.
+let claveIdempotencia = generarClaveIdempotencia()
+const esReintentoPendiente = ref(false)
+
+watch(
+  () => [formulario.destinatario, formulario.asunto, formulario.cuerpo],
+  () => {
+    if (enviando.value) return
+    if (esReintentoPendiente.value) {
+      claveIdempotencia = generarClaveIdempotencia()
+      esReintentoPendiente.value = false
+    }
+  },
+)
 
 // Validación básica en cliente, alineada con las reglas del contrato OpenAPI.
 function validar() {
@@ -35,27 +53,33 @@ function validar() {
 }
 
 async function manejarEnvio() {
-  mensajeExito.value = ''
+  resultado.value = null
   errorServidor.value = null
   if (!validar()) return
 
   enviando.value = true
   try {
-    const notificacion = await enviarNotificacion({
-      destinatario: formulario.destinatario.trim(),
-      asunto: formulario.asunto.trim(),
-      cuerpo: formulario.cuerpo.trim(),
-    })
-    mensajeExito.value = `Notificación registrada correctamente (estado: ${notificacion.estado}).`
+    const { notificacion, esReintento } = await enviarNotificacion(
+      {
+        destinatario: formulario.destinatario.trim(),
+        asunto: formulario.asunto.trim(),
+        cuerpo: formulario.cuerpo.trim(),
+      },
+      claveIdempotencia,
+    )
+    resultado.value = { estado: presentarEstado(notificacion?.estado), esReintento }
+
+    // Envío confirmado: nueva clave para el próximo formulario.
+    claveIdempotencia = generarClaveIdempotencia()
+    esReintentoPendiente.value = false
     formulario.destinatario = ''
     formulario.asunto = ''
     formulario.cuerpo = ''
     emit('enviada', notificacion)
   } catch (error) {
-    errorServidor.value = {
-      titulo: error.titulo || 'Error inesperado',
-      detalle: error.detalle || 'No se pudo enviar la notificación.',
-    }
+    errorServidor.value = error
+    // Se conserva la clave: reenviar el mismo contenido no duplica el correo.
+    esReintentoPendiente.value = true
   } finally {
     enviando.value = false
   }
@@ -109,15 +133,24 @@ async function manejarEnvio() {
       </div>
 
       <button type="submit" class="boton-primario" :disabled="enviando">
-        {{ enviando ? 'Enviando…' : 'Enviar notificación' }}
+        {{ enviando ? 'Enviando…' : esReintentoPendiente && errorServidor?.esReintentable ? 'Reintentar envío' : 'Enviar notificación' }}
       </button>
     </form>
 
-    <div v-if="mensajeExito" class="alerta alerta-exito" role="status">{{ mensajeExito }}</div>
-    <div v-if="errorServidor" class="alerta alerta-error" role="alert">
-      <strong>{{ errorServidor.titulo }}</strong>
-      <span>{{ errorServidor.detalle }}</span>
+    <div v-if="resultado" class="alerta alerta-exito separado" role="status">
+      <strong>
+        {{ resultado.esReintento ? 'Envío ya registrado (reintento idempotente)' : 'Notificación registrada' }}
+      </strong>
+      <span>
+        Estado del correo:
+        <span class="insignia-texto">{{ resultado.estado.etiqueta }}</span>
+      </span>
+      <small v-if="resultado.esReintento">
+        El servidor ya había procesado esta solicitud; no se envió un correo duplicado.
+      </small>
     </div>
+
+    <AlertaError v-if="errorServidor" :error="errorServidor" class="separado" />
   </section>
 </template>
 
@@ -167,7 +200,11 @@ textarea[aria-invalid='true'] {
   font-size: 0.85rem;
 }
 
-.alerta {
+.separado {
   margin-top: 16px;
+}
+
+.insignia-texto {
+  font-weight: 700;
 }
 </style>
