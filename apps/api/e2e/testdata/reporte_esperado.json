@@ -1,0 +1,8 @@
+{
+  "total_solicitudes_concurrentes": 10,
+  "respuestas_created_201": 1,
+  "respuestas_ok_200": 9,
+  "correos_smtp_despachados": 1,
+  "estado_persistido": "enviado",
+  "rechazo_invalido_http": 400
+}

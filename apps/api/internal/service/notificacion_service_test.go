@@ -9,44 +9,60 @@ import (
 	"notificaciones/models"
 )
 
-// TestNotificacionServiceEnvioYValidaciones verifica que el NotificacionService maneje correctamente los envíos y las validaciones
+type mailerMock struct {
+	fallar bool
+	envios int
+}
+
+// EnviarCorreo simula el envío de un correo electrónico, incrementando el contador de envíos y devolviendo un error si se ha configurado para fallar
+func (m *mailerMock) EnviarCorreo(_ context.Context, _, _, _ string) error {
+	if m.fallar {
+		return errors.New("connection refused")
+	}
+	m.envios++
+	return nil
+}
+
+// TestNotificacionServiceEnvioYValidaciones verifica que el servicio de notificaciones maneje correctamente los errores de validación y la idempotencia
 func TestNotificacionServiceEnvioYValidaciones(t *testing.T) {
 	ctx := context.Background()
-	servicio := NuevoNotificacionService(store.NuevoMemoriaStore())
+	mm := &mailerMock{}
+	servicio := NuevoNotificacionService(store.NuevoMemoriaStore(), mm)
 
-	// Validar error por campos vacíos
-	_, _, err := servicio.EnviarNotificacion(ctx, models.NotificacionRequest{}, "")
-	if !errors.Is(err, models.ErrDatosInvalidos) {
-		t.Errorf("esperaba ErrDatosInvalidos, obtuve %v", err)
+	// Verificar errores de validación
+	if _, _, err := servicio.EnviarNotificacion(ctx, models.NotificacionRequest{}, ""); !errors.Is(err, models.ErrDatosInvalidos) {
+		t.Errorf("Se esperaba ErrDatosInvalidos, obtuve %v", err)
 	}
 
-	// Validar error por correo inválido
-	_, _, err = servicio.EnviarNotificacion(ctx, models.NotificacionRequest{
+	if _, _, err := servicio.EnviarNotificacion(ctx, models.NotificacionRequest{
 		Destinatario: "correo-invalido",
 		Asunto:       "Asunto",
 		Cuerpo:       "Cuerpo",
-	}, "")
-	if !errors.Is(err, models.ErrCorreoInvalido) {
-		t.Errorf("esperaba ErrCorreoInvalido, obtuve %v", err)
+	}, ""); !errors.Is(err, models.ErrCorreoInvalido) {
+		t.Errorf("Se esperaba ErrCorreoInvalido, obtuve %v", err)
 	}
 
-	// Envío exitoso e idempotencia
+	// Verificar idempotencia y flujo completo
 	reqValida := models.NotificacionRequest{
 		Destinatario: "destino@usach.cl",
-		Asunto:       "Prueba Hito 1",
-		Cuerpo:       "Mensaje simulado",
+		Asunto:       "Prueba Hito 2",
+		Cuerpo:       "Mensaje real",
 	}
 
-	primera, repetida1, err := servicio.EnviarNotificacion(ctx, reqValida, "idem-123")
-	if err != nil || repetida1 {
-		t.Fatalf("primer envío falló o marcó repetido: repetida=%v, err=%v", repetida1, err)
+	primera, repetida1, err := servicio.EnviarNotificacion(ctx, reqValida, "idem-h2")
+	if err != nil || repetida1 || primera.Estado != "enviado" {
+		t.Fatalf("Primer envío falló: repetida=%v, estado=%s, err=%v", repetida1, primera.Estado, err)
 	}
 
-	segunda, repetida2, err := servicio.EnviarNotificacion(ctx, reqValida, "idem-123")
-	if err != nil || !repetida2 {
-		t.Fatalf("segundo envío debía marcar repetido: repetida=%v, err=%v", repetida2, err)
+	segunda, repetida2, err := servicio.EnviarNotificacion(ctx, reqValida, "idem-h2")
+	if err != nil || !repetida2 || primera.ID != segunda.ID || mm.envios != 1 {
+		t.Fatalf("Idempotencia falló: repetida=%v, envios=%d, err=%v", repetida2, mm.envios, err)
 	}
-	if primera.ID != segunda.ID {
-		t.Errorf("idempotencia falló: IDs distintos (%s vs %s)", primera.ID, segunda.ID)
+
+	// Simular caída de SMTP
+	mm.fallar = true
+	_, _, err = servicio.EnviarNotificacion(ctx, reqValida, "idem-fallo")
+	if !errors.Is(err, models.ErrFalloEntregaSMTP) {
+		t.Errorf("esperaba ErrFalloEntregaSMTP, obtuve %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,10 +13,14 @@ import (
 
 const rutaNotificacionesV1 = "/api/v1/notificaciones"
 
-// nuevoControladorPrueba crea un NotificacionController con un MemoriaStore para pruebas
+type stubMailer struct{}
+
+func (s *stubMailer) EnviarCorreo(_ context.Context, _, _, _ string) error { return nil }
+
+// nuevoControladorPrueba crea un controlador de notificaciones para pruebas con un repositorio en memoria y un mailer simulado
 func nuevoControladorPrueba() *NotificacionController {
 	repo := store.NuevoMemoriaStore()
-	servicio := service.NuevoNotificacionService(repo)
+	servicio := service.NuevoNotificacionService(repo, &stubMailer{})
 	return NuevoNotificacionController(servicio)
 }
 

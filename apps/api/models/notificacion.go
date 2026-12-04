@@ -5,10 +5,11 @@ import (
 	"time"
 )
 
-// Errores de dominio independientes del protocolo HTTP
+// Definición de errores específicos para la API de notificaciones
 var (
-	ErrDatosInvalidos = errors.New("Los campos destinatario, asunto y cuerpo son obligatorios")
-	ErrCorreoInvalido = errors.New("El formato del correo electrónico no es válido")
+	ErrDatosInvalidos   = errors.New("Los campos destinatario, asunto y cuerpo son obligatorios")
+	ErrCorreoInvalido   = errors.New("El formato del correo electrónico no es válido")
+	ErrFalloEntregaSMTP = errors.New("El servidor de correo no pudo despachar la notificación")
 )
 
 // NotificacionRequest representa el payload de entrada para despachar un correo
@@ -18,7 +19,7 @@ type NotificacionRequest struct {
 	Cuerpo       string `json:"cuerpo"`
 }
 
-// Notificacion representa el registro de una notificación enviada o simulada
+// Notificacion representa el registro de una notificación enviada
 type Notificacion struct {
 	ID            string    `json:"id"`
 	Destinatario  string    `json:"destinatario"`
