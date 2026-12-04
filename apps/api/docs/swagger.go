@@ -34,10 +34,14 @@ const htmlSwaggerUI = `<!DOCTYPE html>
 </body>
 </html>`
 
-// RegistrarRutas habilita /api/docs y /api/openapi.yaml excepto en ambiente productivo
+// entornoDesarrollo es el único valor de API_ENV que habilita la documentación interactiva
+const entornoDesarrollo = "dev"
+
+// RegistrarRutas habilita /api/docs y /api/openapi.yaml únicamente cuando API_ENV=dev.
+// Con API_ENV vacío, "prod" o cualquier otro valor las rutas no se registran (responden 404)
 func RegistrarRutas(mux *http.ServeMux) {
 	entorno := strings.ToLower(strings.TrimSpace(os.Getenv("API_ENV")))
-	if entorno == "prod" {
+	if entorno != entornoDesarrollo {
 		return
 	}
 

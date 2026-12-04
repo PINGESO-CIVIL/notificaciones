@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,22 @@ import (
 )
 
 const headerRequestID = "X-Request-Id"
+
+// ctxKeyRequestID es la clave tipada y privada para guardar el request_id en el contexto,
+// evitando colisiones con claves de otros paquetes
+type ctxKeyRequestID struct{}
+
+// RequestIDDesdeContexto devuelve el request_id guardado por el middleware Observabilidad,
+// o una cadena vacía si el contexto es nil o no contiene el valor
+func RequestIDDesdeContexto(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if reqID, ok := ctx.Value(ctxKeyRequestID{}).(string); ok {
+		return reqID
+	}
+	return ""
+}
 
 // registradorRespuesta es un envoltorio de http.ResponseWriter que registra el código de estado HTTP
 type registradorRespuesta struct {
@@ -48,6 +65,9 @@ func Observabilidad(servicio, version string, siguiente http.Handler) http.Handl
 			r.Header.Set(headerRequestID, reqID)
 		}
 		w.Header().Set(headerRequestID, reqID)
+
+		// Propagar el request_id por contexto para capas internas (servicios, clientes HTTP salientes)
+		r = r.WithContext(context.WithValue(r.Context(), ctxKeyRequestID{}, reqID))
 
 		rec := &registradorRespuesta{
 			ResponseWriter: w,
