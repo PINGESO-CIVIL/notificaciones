@@ -1,0 +1,234 @@
+openapi: 3.1.0
+info:
+  title: MS Usuarios y Roles - Contrato consumido por MS Notificaciones
+  description: |
+    Contrato del proveedor **MS Usuarios y Roles**, consumido por MS Notificaciones (Grupo 10).
+
+    > **Nota:** este es el contrato de referencia mantenido por MS Notificaciones mientras se sincroniza
+    > la versión final publicada por el grupo de MS Usuarios y Roles. Solo incluye los endpoints que
+    > este servicio consume. Ante cualquier diferencia, prevalece el contrato oficial del proveedor.
+
+    **Uso desde MS Notificaciones:**
+    - `GET /.well-known/jwks.json`: obtención de llaves públicas para validar los JWT entrantes
+      (configurado mediante la variable `AUTH_JWKS_URL`).
+    - `GET /api/v1/usuarios/{id}`: consulta básica de un usuario (correo y estado) como referencia
+      del destinatario.
+  version: 0.1.0
+  contact:
+    name: Grupo 10 - PINGESO (consumidor)
+
+servers:
+  - url: http://localhost:5001
+    description: Referencia local del proveedor (ajustar según la configuración publicada por MS Usuarios y Roles)
+
+tags:
+  - name: Autenticación
+    description: Publicación de llaves para validación de JWT
+  - name: Usuarios
+    description: Consulta de usuarios
+
+paths:
+  /.well-known/jwks.json:
+    get:
+      tags:
+        - Autenticación
+      operationId: obtenerJWKS
+      summary: Obtiene el conjunto de llaves públicas (JWKS)
+      description: Retorna las llaves públicas usadas para verificar la firma de los JWT emitidos por MS Usuarios y Roles. Endpoint público.
+      security: []
+      responses:
+        '200':
+          description: Conjunto de llaves públicas (RFC 7517)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JWKS'
+              example:
+                keys:
+                  - kty: "RSA"
+                    kid: "llave-2026-01"
+                    use: "sig"
+                    alg: "RS256"
+                    n: "<modulo-base64url>"
+                    e: "AQAB"
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /api/v1/usuarios/{id}:
+    get:
+      tags:
+        - Usuarios
+      operationId: obtenerUsuario
+      summary: Obtiene un usuario por su ID
+      description: Retorna los datos básicos de un usuario (correo y estado). Requiere JWT válido.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador único del usuario
+          schema:
+            type: string
+            format: uuid
+          example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Identificador de correlación propagado desde MS Notificaciones.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Usuario encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+              example:
+                id: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                nombre: "María Pérez"
+                correo: "maria.perez@usach.cl"
+                estado: "activo"
+                roles: ["estudiante"]
+        '400':
+          $ref: '#/components/responses/SolicitudInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermisos'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT emitido por MS Usuarios y Roles.
+
+  schemas:
+    JWKS:
+      type: object
+      required:
+        - keys
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/JWK'
+
+    JWK:
+      type: object
+      required:
+        - kty
+        - kid
+      properties:
+        kty:
+          type: string
+          description: Tipo de llave
+          example: "RSA"
+        kid:
+          type: string
+          description: Identificador de la llave
+          example: "llave-2026-01"
+        use:
+          type: string
+          example: "sig"
+        alg:
+          type: string
+          example: "RS256"
+        n:
+          type: string
+          description: Módulo RSA en base64url
+        e:
+          type: string
+          description: Exponente RSA en base64url
+          example: "AQAB"
+
+    Usuario:
+      type: object
+      required:
+        - id
+        - correo
+        - estado
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        nombre:
+          type: string
+          example: "María Pérez"
+        correo:
+          type: string
+          format: email
+          example: "maria.perez@usach.cl"
+        estado:
+          type: string
+          enum: [activo, inactivo, bloqueado]
+          example: "activo"
+        roles:
+          type: array
+          items:
+            type: string
+          example: ["estudiante"]
+
+    ProblemaRFC9457:
+      type: object
+      description: Detalle de error según RFC 9457
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          example: "about:blank"
+        title:
+          type: string
+          example: "Usuario no encontrado"
+        status:
+          type: integer
+          example: 404
+        detail:
+          type: string
+          example: "No existe un usuario con el ID indicado."
+        instance:
+          type: string
+          example: "/api/v1/usuarios/7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+  responses:
+    SolicitudInvalida:
+      description: ID con formato inválido (no es UUID)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaRFC9457'
+    NoAutenticado:
+      description: No autenticado. Token ausente, inválido o expirado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaRFC9457'
+    SinPermisos:
+      description: Sin permisos para consultar el usuario.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaRFC9457'
+    NoEncontrado:
+      description: Usuario no encontrado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaRFC9457'
+    ErrorInterno:
+      description: Error interno del proveedor.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaRFC9457'

@@ -46,20 +46,34 @@ func TestSwaggerHabilitadoEnDev(t *testing.T) {
 	}
 }
 
-// TestSwaggerDeshabilitadoEnProd verifica que las rutas de Swagger estén deshabilitadas en ambiente de producción
-func TestSwaggerDeshabilitadoEnProd(t *testing.T) {
-	t.Setenv("API_ENV", "prod")
-	mux := http.NewServeMux()
-	RegistrarRutas(mux)
+// TestSwaggerDeshabilitadoFueraDeDev verifica que las rutas de Swagger respondan 404
+// cuando API_ENV no es "dev" (producción, vacío u otro valor)
+func TestSwaggerDeshabilitadoFueraDeDev(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		entorno string
+	}{
+		{nombre: "API_ENV=prod", entorno: "prod"},
+		{nombre: "API_ENV vacío", entorno: ""},
+		{nombre: "API_ENV=staging", entorno: "staging"},
+	}
 
-	for _, ruta := range []string{rutaDocs, rutaOpenAPI} {
-		req := httptest.NewRequest(http.MethodGet, ruta, nil)
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			t.Setenv("API_ENV", caso.entorno)
+			mux := http.NewServeMux()
+			RegistrarRutas(mux)
 
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("en API_ENV=prod esperaba 404 para %s, obtuve %d", ruta, rec.Code)
-		}
+			for _, ruta := range []string{rutaDocs, rutaOpenAPI} {
+				req := httptest.NewRequest(http.MethodGet, ruta, nil)
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("con %s esperaba 404 para %s, obtuve %d", caso.nombre, ruta, rec.Code)
+				}
+			}
+		})
 	}
 }
 
