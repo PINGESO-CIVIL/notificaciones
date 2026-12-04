@@ -10,7 +10,7 @@ const error = ref(null)
 
 // Ordena por fecha descendente; registros sin fecha válida quedan al final.
 function marcaTiempo(valor) {
-  const t = valor ? new Date(valor).getTime() : NaN
+  const t = valor ? new Date(valor).getTime() : Number.NaN
   return Number.isNaN(t) ? -Infinity : t
 }
 
