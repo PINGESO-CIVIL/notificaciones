@@ -34,6 +34,7 @@ func configurarCORS(w http.ResponseWriter) {
 	}
 
 	w.Header().Set("Access-Control-Allow-Origin", origenPermitido)
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key, X-Request-Id")
 }

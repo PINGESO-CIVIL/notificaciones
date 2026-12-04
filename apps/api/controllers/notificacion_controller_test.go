@@ -27,13 +27,17 @@ func nuevoControladorPrueba() *NotificacionController {
 // TestOptionsNotificaciones verifica que la respuesta OPTIONS sea correcta
 func TestOptionsNotificaciones(t *testing.T) {
 	ctrl := nuevoControladorPrueba()
-	req := httptest.NewRequest(http.MethodOptions, rutaNotificacionesV1, nil)
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/notificaciones", nil)
 	rec := httptest.NewRecorder()
 
 	ctrl.OptionsNotificaciones(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("esperaba 200 OK, obtuve %d", rec.Code)
+		t.Fatalf("esperaba 200 OK en OPTIONS, obtuve %d", rec.Code)
+	}
+
+	if rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Errorf("esperaba Access-Control-Allow-Credentials=true, obtuve %q", rec.Header().Get("Access-Control-Allow-Credentials"))
 	}
 }
 

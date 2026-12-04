@@ -37,7 +37,6 @@ func NuevoNotificacionService(repo store.NotificacionStore, sender mailer.EmailS
 	}
 }
 
-// obtenerMutexClave obtiene o crea un mutex para la clave de idempotencia dada
 func (s *NotificacionServiceImpl) obtenerMutexClave(clave string) *sync.Mutex {
 	s.muBloqueos.Lock()
 	defer s.muBloqueos.Unlock()
@@ -56,7 +55,7 @@ func (s *NotificacionServiceImpl) EnviarNotificacion(
 	req models.NotificacionRequest,
 	claveIdempotencia string,
 ) (models.Notificacion, bool, error) {
-	// Validaciones básicas de campos requeridos y formato de correo
+	// Validaciones de campos requeridos y formato de correo electrónico
 	req.Destinatario = strings.TrimSpace(req.Destinatario)
 	req.Asunto = strings.TrimSpace(req.Asunto)
 	req.Cuerpo = strings.TrimSpace(req.Cuerpo)
@@ -82,15 +81,15 @@ func (s *NotificacionServiceImpl) EnviarNotificacion(
 		if encontrado {
 			return existente, true, nil
 		}
-
 	}
 
+	// Generar un UUIDv4 para la notificación
 	id, err := generarUUIDv4()
 	if err != nil {
 		return models.Notificacion{}, false, err
 	}
 
-	// Intentar enviar el correo vía SMTP
+	// Intentar enviar el correo electrónico vía SMTP
 	estado := "enviado"
 	var errSMTP error
 	if err := s.mailer.EnviarCorreo(ctx, req.Destinatario, req.Asunto, req.Cuerpo); err != nil {
@@ -98,6 +97,7 @@ func (s *NotificacionServiceImpl) EnviarNotificacion(
 		errSMTP = fmt.Errorf("%w: %v", models.ErrFalloEntregaSMTP, err)
 	}
 
+	// Crear el registro de notificación para persistirlo en la base de datos
 	nueva := models.Notificacion{
 		ID:            id,
 		Destinatario:  req.Destinatario,
@@ -107,7 +107,14 @@ func (s *NotificacionServiceImpl) EnviarNotificacion(
 		FechaCreacion: time.Now().UTC(),
 	}
 
-	guardada, err := s.repo.Guardar(ctx, nueva, claveIdempotencia)
+	// Si el envío SMTP falló, se guarda el registro de auditoría sin quemar la Idempotency-Key
+	// para permitir que un reintento del usuario vuelva a intentar el despacho
+	clavePersistir := claveIdempotencia
+	if errSMTP != nil {
+		clavePersistir = ""
+	}
+
+	guardada, err := s.repo.Guardar(ctx, nueva, clavePersistir)
 	if err != nil {
 		return models.Notificacion{}, false, err
 	}
@@ -124,7 +131,7 @@ func (s *NotificacionServiceImpl) ListarNotificaciones(ctx context.Context) ([]m
 	return s.repo.Listar(ctx)
 }
 
-// generarUUIDv4 genera un UUID versión 4 (aleatorio) en formato estándar
+// generarUUIDv4 genera un UUID versión 4 (aleatorio) y lo devuelve como string
 func generarUUIDv4() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
