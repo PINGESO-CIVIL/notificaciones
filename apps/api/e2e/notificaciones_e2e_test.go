@@ -3,6 +3,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -38,7 +39,7 @@ func iniciarServidorSMTPLocal(t *testing.T) (host, port string, contador *atomic
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("no se pudo iniciar mock SMTP TCP: %v", err)
+		t.Fatalf("no se pudo iniciar servidor SMTP de prueba: %v", err)
 	}
 
 	// Contador de envíos de correos
@@ -125,12 +126,12 @@ func TestE2EConcurrenciaIdempotenciaYGolden(t *testing.T) {
 		t.Skip("PostgreSQL no disponible para E2E")
 	}
 
-	if err := config.DB.Ping(); err != nil {
+	if err := config.DB.Ping(context.Background()); err != nil {
 		t.Skipf("PostgreSQL no responde (%v); levanta postgres para correr E2E", err)
 	}
 
 	// Limpiar estado previo para determinismo del golden
-	_, _ = config.DB.Exec("TRUNCATE TABLE notificaciones, auditoria_notificaciones RESTART IDENTITY;")
+	_, _ = config.DB.Exec(context.Background(), "TRUNCATE TABLE notificaciones, auditoria_notificaciones RESTART IDENTITY;")
 
 	// Iniciar un servidor SMTP local para pruebas
 	smtpHost, smtpPort, contadorSMTP, cerrarSMTP := iniciarServidorSMTPLocal(t)

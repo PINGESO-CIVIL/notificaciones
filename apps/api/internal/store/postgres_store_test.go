@@ -2,63 +2,78 @@ package store
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"os"
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"notificaciones/models"
 )
+
+// urlBaseDatosPrueba obtiene la cadena de conexión para pruebas contra PostgreSQL real
+func urlBaseDatosPrueba() string {
+	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
+		return url
+	}
+	if url := os.Getenv("DATABASE_URL"); url != "" {
+		return url
+	}
+	return "postgres://postgres:postgres@localhost:5440/notificaciones_db?sslmode=disable"
+}
 
 // TestPostgresStoreSinConexion verifica que el repositorio PostgresStore maneje correctamente la ausencia de conexión a la base de datos
 func TestPostgresStoreSinConexion(t *testing.T) {
 	ctx := context.Background()
 	repo := NuevoPostgresStore(nil)
 
-	if _, err := repo.Guardar(ctx, models.Notificacion{}, ""); err == nil {
-		t.Error("se esperaba error cuando db es nil en Guardar")
+	if _, err := repo.Guardar(ctx, models.Notificacion{}, ""); !errors.Is(err, ErrSinConexion) {
+		t.Errorf("se esperaba ErrSinConexion en Guardar, obtuve %v", err)
 	}
 
 	if _, ok, err := repo.ObtenerPorClaveIdempotencia(ctx, "clave"); err != nil || ok {
-		t.Errorf("se esperaba (false, nil) con db nil, obtuve (%v, %v)", ok, err)
+		t.Errorf("se esperaba (false, nil) con pool nil, obtuve (%v, %v)", ok, err)
 	}
 
-	if _, err := repo.Listar(ctx); err == nil {
-		t.Error("se esperaba error cuando db es nil en Listar")
+	if _, err := repo.Listar(ctx); !errors.Is(err, ErrSinConexion) {
+		t.Errorf("se esperaba ErrSinConexion en Listar, obtuve %v", err)
+	}
+}
+
+// TestAUUIDRechazaIdentificadorInvalido verifica que un ID no UUID se rechace antes de llegar a la base de datos
+func TestAUUIDRechazaIdentificadorInvalido(t *testing.T) {
+	if _, err := aUUID("no-es-uuid"); err == nil {
+		t.Error("se esperaba error con un identificador que no es UUID")
+	}
+
+	if _, err := aUUID("99999999-9999-4999-8999-999999999999"); err != nil {
+		t.Errorf("no se esperaba error con un UUID válido: %v", err)
 	}
 }
 
 // TestPostgresStorePersistenciaEIdempotencia verifica que el repositorio PostgresStore persista correctamente y respete la idempotencia
 func TestPostgresStorePersistenciaEIdempotencia(t *testing.T) {
-	dbURL := os.Getenv("TEST_DATABASE_URL")
-	if dbURL == "" {
-		dbURL = os.Getenv("DATABASE_URL")
-	}
+	ctx := context.Background()
 
-	if dbURL == "" {
-		dbURL = "postgres://postgres:postgres@localhost:5440/notificaciones_db?sslmode=disable"
-	}
-
-	db, err := sql.Open("pgx", dbURL)
+	pool, err := pgxpool.New(ctx, urlBaseDatosPrueba())
 	if err != nil {
-		t.Skip("no se pudo abrir pgx")
+		t.Skipf("no se pudo crear pool pgx: %v", err)
 	}
-	defer func() { _ = db.Close() }()
+	defer pool.Close()
 
-	if err := db.Ping(); err != nil {
+	if err := pool.Ping(ctx); err != nil {
 		t.Skipf("PostgreSQL no disponible para test de store: %v", err)
 	}
 
-	ctx := context.Background()
 	const claveTest = "store-unit-idem-key-999"
-	_, _ = db.ExecContext(ctx, "DELETE FROM notificaciones WHERE idempotency_key = $1", claveTest)
-	defer func() {
-		_, _ = db.ExecContext(context.Background(), "DELETE FROM notificaciones WHERE idempotency_key = $1", claveTest)
-	}()
+	limpiar := func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM notificaciones WHERE clave_idempotencia = $1", claveTest)
+	}
+	limpiar()
+	defer limpiar()
 
-	repo := NuevoPostgresStore(db)
+	repo := NuevoPostgresStore(pool)
 	notif := models.Notificacion{
 		ID:            "99999999-9999-4999-8999-999999999999",
 		Destinatario:  "store@usach.cl",
@@ -92,6 +107,14 @@ func TestPostgresStorePersistenciaEIdempotencia(t *testing.T) {
 	encontrada, ok, err := repo.ObtenerPorClaveIdempotencia(ctx, claveTest)
 	if err != nil || !ok || encontrada.ID != notif.ID {
 		t.Fatalf("error consultando por clave: ok=%v, id=%s, err=%v", ok, encontrada.ID, err)
+	}
+
+	var auditorias int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM auditoria_notificaciones WHERE notificacion_id = $1", notif.ID).Scan(&auditorias); err != nil {
+		t.Fatalf("error consultando auditoría: %v", err)
+	}
+	if auditorias != 1 {
+		t.Errorf("se esperaba exactamente 1 registro de auditoría, hay %d", auditorias)
 	}
 
 	lista, err := repo.Listar(ctx)

@@ -52,7 +52,7 @@ func setupRouter() http.Handler {
 
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if err := config.DB.PingContext(ctx); err != nil {
+		if err := config.DB.Ping(ctx); err != nil {
 			http.Error(w, "Base de datos no disponible", http.StatusServiceUnavailable)
 			return
 		}

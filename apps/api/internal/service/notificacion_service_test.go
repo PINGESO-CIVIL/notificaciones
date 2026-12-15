@@ -3,11 +3,48 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
-	"notificaciones/internal/store"
 	"notificaciones/models"
 )
+
+// storePrueba es un doble de prueba (solo tests) que implementa store.NotificacionStore
+type storePrueba struct {
+	mu           sync.Mutex
+	filas        []models.Notificacion
+	idempotencia map[string]models.Notificacion
+}
+
+func nuevoStorePrueba() *storePrueba {
+	return &storePrueba{idempotencia: make(map[string]models.Notificacion)}
+}
+
+func (s *storePrueba) Guardar(_ context.Context, n models.Notificacion, clave string) (models.Notificacion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if clave != "" {
+		if existente, ok := s.idempotencia[clave]; ok {
+			return existente, nil
+		}
+		s.idempotencia[clave] = n
+	}
+	s.filas = append(s.filas, n)
+	return n, nil
+}
+
+func (s *storePrueba) ObtenerPorClaveIdempotencia(_ context.Context, clave string) (models.Notificacion, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.idempotencia[clave]
+	return n, ok, nil
+}
+
+func (s *storePrueba) Listar(_ context.Context) ([]models.Notificacion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]models.Notificacion(nil), s.filas...), nil
+}
 
 type mailerMock struct {
 	fallar bool
@@ -27,7 +64,7 @@ func (m *mailerMock) EnviarCorreo(_ context.Context, _, _, _ string) error {
 func TestNotificacionServiceEnvioYValidaciones(t *testing.T) {
 	ctx := context.Background()
 	mm := &mailerMock{}
-	servicio := NuevoNotificacionService(store.NuevoMemoriaStore(), mm)
+	servicio := NuevoNotificacionService(nuevoStorePrueba(), mm)
 
 	if _, _, err := servicio.EnviarNotificacion(ctx, models.NotificacionRequest{}, ""); !errors.Is(err, models.ErrDatosInvalidos) {
 		t.Errorf("esperaba ErrDatosInvalidos, obtuve %v", err)
