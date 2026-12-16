@@ -1,0 +1,17 @@
+{
+  "name": "notificaciones",
+  "private": true,
+  "packageManager": "pnpm@10.13.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "codegen": "prettier --write contracts/openapi.yaml && node -e \"const fs=require('fs'); if(fs.existsSync('apps/api/docs')){fs.copyFileSync('contracts/openapi.yaml','apps/api/docs/openapi.yaml')}\"",
+    "verify": "npm --prefix apps/web run build && cd apps/api && go vet ./...",
+    "test": "cd apps/api && go test -p 1 ./...",
+    "test:api": "cd apps/api && go test -p 1 -v ./..."
+  },
+  "devDependencies": {
+    "prettier": "3.9.6"
+  }
+}

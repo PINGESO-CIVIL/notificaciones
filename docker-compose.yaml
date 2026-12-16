@@ -54,6 +54,7 @@ services:
       - SMTP_HOST=mailpit
       - SMTP_PORT=1025
       - SMTP_FROM=no-responder@notificaciones.local
+      - AUTH_JWKS_URL=${AUTH_JWKS_URL:-}
       - TZ=America/Santiago
     depends_on:
       postgres:
