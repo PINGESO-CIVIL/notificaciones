@@ -18,11 +18,15 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const kidPrueba = "clave-prueba-hito2"
+// Constantes para pruebas de autenticación JWT
+const (
+	kidPrueba            = "clave-prueba-hito2"
+	rutaNotificacionesV1 = "/api/v1/notificaciones"
+)
 
-// iniciarServidorJWKS inicia un servidor HTTP de prueba que sirve un JWKS con una clave RSA pública para pruebas de autenticación JWT
+// iniciarServidorJWKS inicia un servidor HTTP de prueba que sirve un JWKS con la clave pública proporcionada
 func iniciarServidorJWKS(t *testing.T, pub *rsa.PublicKey) *httptest.Server {
-	// Configura un servidor HTTP de prueba que devuelve un JWKS con la clave pública proporcionada
+	// Marca la función como un helper para que los errores se reporten en la línea de llamada
 	t.Helper()
 	jwks := map[string]any{
 		"keys": []map[string]any{
@@ -37,7 +41,7 @@ func iniciarServidorJWKS(t *testing.T, pub *rsa.PublicKey) *httptest.Server {
 		},
 	}
 
-	// Inicia un servidor HTTP de prueba que devuelve el JWKS en formato JSON
+	// Crea un servidor HTTP de prueba que responde con el JWKS en formato JSON
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(jwks)
@@ -47,7 +51,7 @@ func iniciarServidorJWKS(t *testing.T, pub *rsa.PublicKey) *httptest.Server {
 	return srv
 }
 
-// firmarTokenPrueba genera un token JWT firmado con la clave privada proporcionada y los claims especificados, para pruebas de autenticación
+// firmarTokenPrueba genera un JWT firmado con la clave privada proporcionada y los claims especificados
 func firmarTokenPrueba(t *testing.T, priv *rsa.PrivateKey, claims middleware.ClaimsJWT) string {
 	t.Helper()
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
@@ -60,52 +64,70 @@ func firmarTokenPrueba(t *testing.T, priv *rsa.PrivateKey, claims middleware.Cla
 	return firmado
 }
 
-// TestMatrizAccesoPorRol prueba la matriz de acceso por rol y permisos para las rutas protegidas de la API
+// TestMatrizAccesoPorRol prueba la matriz de acceso por rol y permisos utilizando JWTs firmados
 func TestMatrizAccesoPorRol(t *testing.T) {
-	// Genera una clave RSA para firmar tokens de prueba y configura un servidor JWKS simulado
+	// Genera una llave RSA para firmar los JWTs de prueba e inicia un servidor JWKS que sirve la clave pública correspondiente
 	llavePrivada, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatalf("error generando llave RSA: %v", err)
 	}
+
 	srvJWKS := iniciarServidorJWKS(t, &llavePrivada.PublicKey)
 
+	// Crea un autenticador JWT utilizando la URL del servidor JWKS de prueba
 	auth, err := middleware.NuevoAutenticadorJWT(srvJWKS.URL)
 	if err != nil {
 		t.Fatalf("error creando autenticador: %v", err)
 	}
 
-	// Configura un enrutador HTTP de prueba con rutas protegidas por permisos y middlewares de autenticación
+	// Configura un router HTTP de prueba con rutas protegidas por permisos
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	mux.HandleFunc("GET /api/v1/notificaciones", auth.RequerirPermiso(middleware.PermisoNotificacionesLeer, func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+rutaNotificacionesV1, auth.RequerirPermiso(middleware.PermisoNotificacionesLeer, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	mux.HandleFunc("POST /api/v1/notificaciones", auth.RequerirPermiso(middleware.PermisoNotificacionesOperar, func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST "+rutaNotificacionesV1, auth.RequerirPermiso(middleware.PermisoNotificacionesOperar, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 
-	// Genera tokens de prueba para diferentes roles y escenarios de expiración
+	// Define los claims base para los diferentes roles y permisos
 	ahora := time.Now()
+	expiracion := jwt.NewNumericDate(ahora.Add(15 * time.Minute))
+	emision := jwt.NewNumericDate(ahora)
+
 	baseClaims := func(rol string, permisos []string) middleware.ClaimsJWT {
 		return middleware.ClaimsJWT{
 			Rol:      rol,
 			Permisos: permisos,
 			RegisteredClaims: jwt.RegisteredClaims{
 				Subject:   "usuario-prueba",
-				IssuedAt:  jwt.NewNumericDate(ahora),
-				ExpiresAt: jwt.NewNumericDate(ahora.Add(15 * time.Minute)),
+				IssuedAt:  emision,
+				ExpiresAt: expiracion,
 			},
 		}
 	}
 
+	// Genera tokens JWT de prueba para diferentes roles y permisos
 	tokenLector := firmarTokenPrueba(t, llavePrivada, baseClaims("lector", nil))
 	tokenOperador := firmarTokenPrueba(t, llavePrivada, baseClaims("operador", nil))
 	tokenAdmin := firmarTokenPrueba(t, llavePrivada, baseClaims("admin", nil))
 	tokenInvitado := firmarTokenPrueba(t, llavePrivada, baseClaims("invitado", nil))
+	tokenScope := firmarTokenPrueba(t, llavePrivada, middleware.ClaimsJWT{
+		Scope:            "notificaciones:leer notificaciones:operar",
+		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: expiracion},
+	})
+
+	tokenRoleArray := firmarTokenPrueba(t, llavePrivada, middleware.ClaimsJWT{
+		Role:             "usuario",
+		Roles:            []string{"servicio"},
+		Permissions:      []string{"extra:permiso"},
+		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: expiracion},
+	})
+
 	tokenExpirado := firmarTokenPrueba(t, llavePrivada, middleware.ClaimsJWT{
 		Rol: "admin",
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -113,7 +135,7 @@ func TestMatrizAccesoPorRol(t *testing.T) {
 		},
 	})
 
-	// Define los casos de prueba para diferentes combinaciones de método HTTP, ruta, token y permisos esperados
+	// Define los casos de prueba para diferentes combinaciones de método HTTP, ruta, token y estado esperado
 	casos := []struct {
 		nombre         string
 		metodo         string
@@ -123,25 +145,27 @@ func TestMatrizAccesoPorRol(t *testing.T) {
 		estadoEsperado int
 	}{
 		{"publico_healthz_sin_token", http.MethodGet, "/healthz", "", false, http.StatusOK},
-		{"sin_token_GET_401", http.MethodGet, "/api/v1/notificaciones", "", false, http.StatusUnauthorized},
-		{"sin_token_POST_401", http.MethodPost, "/api/v1/notificaciones", "", false, http.StatusUnauthorized},
-		{"token_expirado_GET_401", http.MethodGet, "/api/v1/notificaciones", tokenExpirado, false, http.StatusUnauthorized},
-		{"token_malformado_POST_401", http.MethodPost, "/api/v1/notificaciones", "token.invalido.firmado", false, http.StatusUnauthorized},
-		{"rol_invitado_GET_403", http.MethodGet, "/api/v1/notificaciones", tokenInvitado, false, http.StatusForbidden},
-		{"rol_invitado_POST_403", http.MethodPost, "/api/v1/notificaciones", tokenInvitado, false, http.StatusForbidden},
-		{"rol_lector_GET_200", http.MethodGet, "/api/v1/notificaciones", tokenLector, false, http.StatusOK},
-		{"rol_lector_POST_403", http.MethodPost, "/api/v1/notificaciones", tokenLector, false, http.StatusForbidden},
-		{"rol_operador_GET_200", http.MethodGet, "/api/v1/notificaciones", tokenOperador, false, http.StatusOK},
-		{"rol_operador_POST_201", http.MethodPost, "/api/v1/notificaciones", tokenOperador, false, http.StatusCreated},
-		{"rol_admin_GET_200", http.MethodGet, "/api/v1/notificaciones", tokenAdmin, false, http.StatusOK},
-		{"rol_admin_POST_201", http.MethodPost, "/api/v1/notificaciones", tokenAdmin, false, http.StatusCreated},
-		{"cookie_sesion_admin_POST_201", http.MethodPost, "/api/v1/notificaciones", tokenAdmin, true, http.StatusCreated},
+		{"sin_token_GET_401", http.MethodGet, rutaNotificacionesV1, "", false, http.StatusUnauthorized},
+		{"sin_token_POST_401", http.MethodPost, rutaNotificacionesV1, "", false, http.StatusUnauthorized},
+		{"token_expirado_GET_401", http.MethodGet, rutaNotificacionesV1, tokenExpirado, false, http.StatusUnauthorized},
+		{"token_malformado_POST_401", http.MethodPost, rutaNotificacionesV1, "token.invalido.firmado", false, http.StatusUnauthorized},
+		{"rol_invitado_GET_403", http.MethodGet, rutaNotificacionesV1, tokenInvitado, false, http.StatusForbidden},
+		{"rol_invitado_POST_403", http.MethodPost, rutaNotificacionesV1, tokenInvitado, false, http.StatusForbidden},
+		{"rol_lector_GET_200", http.MethodGet, rutaNotificacionesV1, tokenLector, false, http.StatusOK},
+		{"rol_lector_POST_403", http.MethodPost, rutaNotificacionesV1, tokenLector, false, http.StatusForbidden},
+		{"rol_operador_GET_200", http.MethodGet, rutaNotificacionesV1, tokenOperador, false, http.StatusOK},
+		{"rol_operador_POST_201", http.MethodPost, rutaNotificacionesV1, tokenOperador, false, http.StatusCreated},
+		{"rol_admin_GET_200", http.MethodGet, rutaNotificacionesV1, tokenAdmin, false, http.StatusOK},
+		{"rol_admin_POST_201", http.MethodPost, rutaNotificacionesV1, tokenAdmin, false, http.StatusCreated},
+		{"cookie_sesion_admin_POST_201", http.MethodPost, rutaNotificacionesV1, tokenAdmin, true, http.StatusCreated},
+		{"claims_scope_POST_201", http.MethodPost, rutaNotificacionesV1, tokenScope, false, http.StatusCreated},
+		{"claims_roles_array_POST_201", http.MethodPost, rutaNotificacionesV1, tokenRoleArray, false, http.StatusCreated},
 	}
 
-	// Ejecuta cada caso de prueba en paralelo para verificar la matriz de acceso por rol y permisos
+	// Ejecuta cada caso de prueba en paralelo utilizando subtests
 	for _, tc := range casos {
 		t.Run(tc.nombre, func(t *testing.T) {
-			// Crea una solicitud HTTP de prueba con el método, ruta y token especificados en el caso de prueba
+			// Crea una solicitud HTTP de prueba con el método, ruta y token especificados
 			req := httptest.NewRequest(tc.metodo, tc.ruta, strings.NewReader(`{}`))
 			if tc.token != "" {
 				if tc.usarCookie {
@@ -152,7 +176,7 @@ func TestMatrizAccesoPorRol(t *testing.T) {
 				}
 			}
 
-			// Crea un ResponseRecorder para capturar la respuesta del servidor y ejecuta la solicitud a través del enrutador de prueba
+			// Crea un ResponseRecorder para capturar la respuesta del servidor
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
 
@@ -160,6 +184,7 @@ func TestMatrizAccesoPorRol(t *testing.T) {
 				t.Fatalf("esperado HTTP %d, obtenido HTTP %d (body: %s)", tc.estadoEsperado, rec.Code, rec.Body.String())
 			}
 
+			// Verifica que el Content-Type sea application/problem+json para respuestas 401 y 403
 			if tc.estadoEsperado == http.StatusUnauthorized || tc.estadoEsperado == http.StatusForbidden {
 				ct := rec.Header().Get("Content-Type")
 				if !strings.Contains(ct, "application/problem+json") {
@@ -170,7 +195,7 @@ func TestMatrizAccesoPorRol(t *testing.T) {
 	}
 }
 
-// TestSetupRouterYAuthConfig prueba la configuración del enrutador y la autenticación JWT en diferentes entornos y condiciones
+// TestSetupRouterYAuthConfig prueba la configuración del router y del autenticador JWT en diferentes entornos
 func TestSetupRouterYAuthConfig(t *testing.T) {
 	t.Setenv("AUTH_JWKS_URL", "")
 	t.Setenv("API_ENV", "dev")
@@ -182,7 +207,7 @@ func TestSetupRouterYAuthConfig(t *testing.T) {
 
 	router := setupRouter()
 
-	// Verifica que las rutas de salud y readiness respondan correctamente según la configuración actual
+	// Verifica que las rutas /healthz y /readyz respondan con los códigos esperados
 	reqHealth := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	recHealth := httptest.NewRecorder()
 	router.ServeHTTP(recHealth, reqHealth)
@@ -197,7 +222,7 @@ func TestSetupRouterYAuthConfig(t *testing.T) {
 		t.Fatalf("esperado 503 en /readyz sin DB, obtenido %d", recReady.Code)
 	}
 
-	// Cambia el entorno a producción y verifica que se produzca un error al crear el autenticador JWT con una URL JWKS vacía o malformada
+	// Verifica que el autenticador JWT se cree correctamente en entorno dev incluso con AUTH_JWKS_URL vacío
 	t.Setenv("API_ENV", "prod")
 	if _, err := middleware.NuevoAutenticadorJWT(""); err == nil {
 		t.Fatal("esperado error cuando AUTH_JWKS_URL está vacío en prod")
