@@ -104,7 +104,7 @@ paths:
                   destinatario: "usuario@usach.cl"
                   asunto: "Confirmación de reserva"
                   cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                  estado: "enviado_mock"
+                  estado: "enviado"
                   fecha_creacion: "2026-11-24T17:30:00Z"
         '401':
           $ref: '#/components/responses/NoAutenticado'
@@ -164,7 +164,7 @@ paths:
                 destinatario: "usuario@usach.cl"
                 asunto: "Confirmación de reserva"
                 cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                estado: "enviado_mock"
+                estado: "enviado"
                 fecha_creacion: "2026-11-24T17:30:00Z"
         '200':
           description: Reintento idempotente. La `Idempotency-Key` ya había sido procesada; se retorna la notificación original sin reenviar el correo.
@@ -180,7 +180,7 @@ paths:
                 destinatario: "usuario@usach.cl"
                 asunto: "Confirmación de reserva"
                 cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                estado: "enviado_mock"
+                estado: "enviado"
                 fecha_creacion: "2026-11-24T17:30:00Z"
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -268,9 +268,9 @@ components:
           example: "Su solicitud ha sido confirmada exitosamente."
         estado:
           type: string
-          enum: [pendiente, enviado_mock, enviado, fallido]
+          enum: [pendiente, enviado, fallido]
           description: Estado del despacho del correo
-          example: "enviado_mock"
+          example: "enviado"
         fecha_creacion:
           type: string
           format: date-time

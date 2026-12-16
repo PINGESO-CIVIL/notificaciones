@@ -5,10 +5,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"notificaciones/internal/service"
-	"notificaciones/internal/store"
+	"notificaciones/models"
 )
 
 const rutaNotificacionesV1 = "/api/v1/notificaciones"
@@ -17,9 +18,42 @@ type stubMailer struct{}
 
 func (s *stubMailer) EnviarCorreo(_ context.Context, _, _, _ string) error { return nil }
 
-// nuevoControladorPrueba crea un controlador de notificaciones para pruebas con un repositorio en memoria y un mailer simulado
+// stubStore es un doble de prueba (solo tests) que implementa store.NotificacionStore
+type stubStore struct {
+	mu           sync.Mutex
+	filas        []models.Notificacion
+	idempotencia map[string]models.Notificacion
+}
+
+func (s *stubStore) Guardar(_ context.Context, n models.Notificacion, clave string) (models.Notificacion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if clave != "" {
+		if existente, ok := s.idempotencia[clave]; ok {
+			return existente, nil
+		}
+		s.idempotencia[clave] = n
+	}
+	s.filas = append(s.filas, n)
+	return n, nil
+}
+
+func (s *stubStore) ObtenerPorClaveIdempotencia(_ context.Context, clave string) (models.Notificacion, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.idempotencia[clave]
+	return n, ok, nil
+}
+
+func (s *stubStore) Listar(_ context.Context) ([]models.Notificacion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]models.Notificacion(nil), s.filas...), nil
+}
+
+// nuevoControladorPrueba crea un controlador de notificaciones para pruebas con dobles de repositorio y mailer
 func nuevoControladorPrueba() *NotificacionController {
-	repo := store.NuevoMemoriaStore()
+	repo := &stubStore{idempotencia: make(map[string]models.Notificacion)}
 	servicio := service.NuevoNotificacionService(repo, &stubMailer{})
 	return NuevoNotificacionController(servicio)
 }

@@ -1,0 +1,28 @@
+# Imagen de migraciones (Goose) para MS Notificaciones.
+# Se construye desde la raíz del repositorio: docker build -f apps/api/Dockerfile.migrate .
+FROM golang:1.26-alpine AS build
+
+ARG GOOSE_VERSION=v3.30.2
+# Binario estático de goose fijado por versión, solo con el driver de PostgreSQL
+RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" \
+    -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb no_duckdb no_spanner no_starrocks' \
+    github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION}
+
+FROM alpine:3.23
+WORKDIR /migraciones
+RUN apk --no-cache upgrade && \
+    addgroup -S nonroot -g 10001 && adduser -S nonroot -G nonroot -u 10001
+
+COPY --from=build --chown=10001:10001 /go/bin/goose /usr/local/bin/goose
+COPY --chown=10001:10001 apps/api/db/migrations/ /migraciones/
+
+USER 10001:10001
+
+# GOOSE_DBSTRING debe inyectarse en tiempo de ejecución (nunca en la imagen)
+ENV GOOSE_DRIVER=postgres \
+    GOOSE_MIGRATION_DIR=/migraciones
+
+# Proceso de una sola ejecución: no expone puertos ni requiere healthcheck de larga duración
+HEALTHCHECK NONE
+ENTRYPOINT ["goose"]
+CMD ["up"]

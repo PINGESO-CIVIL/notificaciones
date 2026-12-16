@@ -14,7 +14,7 @@ func TestSerializacionNotificacion(t *testing.T) {
 		Destinatario:  "usuario@ejemplo.cl",
 		Asunto:        "Confirmación de reserva",
 		Cuerpo:        "Su hora fue agendada correctamente.",
-		Estado:        "enviado_mock",
+		Estado:        "enviado",
 		FechaCreacion: ahora,
 	}
 

@@ -20,7 +20,7 @@ Este documento describe los modos de falla identificados para el servicio **Gate
 * **Qué la impide:**
   * Soporte obligatorio de la cabecera `Idempotency-Key`.
   * **Nivel de aplicación:** Exclusión mutua por clave (`bloqueosKey` en `NotificacionServiceImpl`) que serializa peticiones concurrentes con la misma `Idempotency-Key` antes de invocar al servidor SMTP.
-  * **Nivel de base de datos:** Restricción `UNIQUE` en la columna `idempotency_key` de la tabla `notificaciones` y manejo atómico `ON CONFLICT (idempotency_key) DO NOTHING` en `PostgresStore`.
+  * **Nivel de base de datos:** Restricción `UNIQUE` en la columna `clave_idempotencia` de la tabla `notificaciones` (migración Goose `apps/api/db/migrations/00001_init.sql`) y manejo atómico `ON CONFLICT (clave_idempotencia) DO NOTHING` en la consulta sqlc `InsertarNotificacion` usada por `PostgresStore`.
   * Ante un reintento válido, el servicio retorna el registro original con código `200 OK` sin volver a despachar el correo.
 * **Cómo se verifica:**
   * Prueba E2E de concurrencia `TestE2EConcurrenciaIdempotenciaYGolden` (`apps/api/e2e/notificaciones_e2e_test.go`), que dispara 10 solicitudes simultáneas con la misma clave y comprueba contra `apps/api/e2e/testdata/reporte_esperado.json` que se despacha exactamente 1 correo SMTP (`201 Created`) y las 9 restantes reciben `200 OK` con el mismo UUID.
@@ -30,9 +30,9 @@ Este documento describe los modos de falla identificados para el servicio **Gate
 ## 3. Indisponibilidad o pérdida de conexión con PostgreSQL
 * **Falla posible:** El contenedor o instancia de PostgreSQL está detenido, saturado o pierde conectividad durante el arranque o en tiempo de ejecución.
 * **Qué la impide:**
-  * Pool de conexiones configurado con límites explícitos (`SetMaxOpenConns(25)`, `SetMaxIdleConns(5)`, `SetConnMaxLifetime(5m)`) y `PingContext` con timeout de 5 segundos en `apps/api/config/db.go`.
+  * Pool `pgxpool` configurado con límites explícitos (`MaxConns=25`, `MaxConnLifetime=5m`) y `Ping` con timeout de 5 segundos en `apps/api/config/db.go`. La API no crea ni altera tablas al arrancar: el esquema lo aplica el servicio `migrate` (Goose) antes de `backend` (`condition: service_completed_successfully`).
   * En `docker-compose.yaml`, el servicio `backend` espera la condición `service_healthy` de `postgres` (`pg_isready`) antes de iniciar.
-  * El endpoint `GET /readyz` ejecuta `PingContext` con timeout de 2 segundos y responde `503 Service Unavailable` si la base de datos no contesta, permitiendo que orquestadores detecten la indisponibilidad sin afectar `GET /healthz` (`200 OK`).
+  * El endpoint `GET /readyz` ejecuta `Ping` con timeout de 2 segundos y responde `503 Service Unavailable` si la base de datos no contesta, permitiendo que orquestadores detecten la indisponibilidad sin afectar `GET /healthz` (`200 OK`).
   * Si ocurre un error SQL durante una operación, el controlador responde `500 Internal Server Error` en formato RFC 9457 ocultando mensajes del motor de base de datos.
 * **Cómo se verifica:**
   * Pruebas `TestHealthz` y `TestReadyz` en `apps/api/main_test.go`.

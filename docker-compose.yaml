@@ -19,6 +19,19 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.migrate
+    container_name: notificaciones_migrate
+    environment:
+      - GOOSE_DBSTRING=postgres://postgres:postgres@postgres:5432/notificaciones_db?sslmode=disable
+    command: ["up"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   mailpit:
     image: axllent/mailpit:v1.31.3
     container_name: notificaciones_mailpit
@@ -45,6 +58,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mailpit:
         condition: service_started
 

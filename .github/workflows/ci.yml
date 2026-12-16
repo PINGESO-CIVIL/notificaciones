@@ -12,6 +12,8 @@ env:
   GOVULNCHECK_VERSION: v1.1.4
   OASDIFF_VERSION: v1.35.0
   DOCKLE_VERSION: v0.4.15
+  GOOSE_VERSION: v3.30.2
+  SQLC_VERSION: v1.31.1
 
 jobs:
   calidad:
@@ -40,6 +42,15 @@ jobs:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
       - run: cd apps/api && go mod verify
+      - name: Aplicar migraciones Goose
+        env:
+          GOOSE_DRIVER: postgres
+          GOOSE_DBSTRING: postgres://postgres:postgres@localhost:5432/notificaciones_db?sslmode=disable
+        run: go run github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION} -dir apps/api/db/migrations up
+      - name: Verificar código sqlc sin cambios
+        run: |
+          cd apps/api
+          go run github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION} diff
       - name: Ejecutar pruebas y generar cobertura
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/notificaciones_db?sslmode=disable
@@ -95,6 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --pull -f apps/api/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t api:ci .
       - run: docker build --pull -f apps/web/Dockerfile -t web:ci .
+      - run: docker build --pull -f apps/api/Dockerfile.migrate -t migrate:ci .
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with: { version: "${{ env.TRIVY_VERSION }}", image-ref: api:ci, severity: "HIGH,CRITICAL", ignore-unfixed: true, exit-code: "1" }
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
